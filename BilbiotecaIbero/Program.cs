@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 
-namespace BibliotecaConArboles
+namespace BibliotecaConGrafos
 {
     class Program
     {
@@ -11,6 +11,7 @@ namespace BibliotecaConArboles
         static ArbolProveedores arbolProveedores = new ArbolProveedores(); // Árbol binario de proveedores
         static Stack<string> historialPrestamos = new Stack<string>();  // Pila de historial de préstamos
         static Queue<string> colaSolicitudes = new Queue<string>();     // Cola de solicitudes
+        static GrafoBiblioteca grafoBiblioteca = new GrafoBiblioteca(); // Grafo de relaciones usuario-libro
         static string[] categorias = { "Ficción", "No Ficción", "Ciencia", "Historia", "Tecnología" }; // Array
 
         static void Main(string[] args)
@@ -19,18 +20,20 @@ namespace BibliotecaConArboles
             do
             {
                 Console.Clear();
-                Console.WriteLine("=== SISTEMA DE GESTIÓN DE BIBLIOTECA (CON ÁRBOLES) ===");
+                Console.WriteLine("=== SISTEMA DE GESTIÓN DE BIBLIOTECA (ÁRBOLES + GRAFOS) ===");
                 Console.WriteLine("1. Registrar libro");
                 Console.WriteLine("2. Registrar usuario (Árbol)");
                 Console.WriteLine("3. Listar libros");
                 Console.WriteLine("4. Listar usuarios (Inorden)");
                 Console.WriteLine("5. Registrar proveedor");
                 Console.WriteLine("6. Listar proveedores");
-                Console.WriteLine("7. Prestar libro");
-                Console.WriteLine("8. Devolver libro");
+                Console.WriteLine("7. Prestar libro (Grafo)");
+                Console.WriteLine("8. Devolver libro (Elimina relación del grafo)");
                 Console.WriteLine("9. Ver historial de préstamos");
                 Console.WriteLine("10. Ver solicitudes en cola");
                 Console.WriteLine("11. Ver categorías");
+                Console.WriteLine("12. Ver relaciones Usuario ↔ Libro (Listar Grafo)");
+                Console.WriteLine("13. Ver libros prestados por usuario");
                 Console.WriteLine("0. Salir");
                 Console.Write("\nSeleccione una opción: ");
                 opcion = int.Parse(Console.ReadLine() ?? "0");
@@ -48,6 +51,8 @@ namespace BibliotecaConArboles
                     case 9: VerHistorial(); break;
                     case 10: VerCola(); break;
                     case 11: MostrarCategorias(); break;
+                    case 12: grafoBiblioteca.MostrarRelaciones(); break;
+                    case 13: BuscarLibrosPorUsuario(); break;
                 }
 
                 if (opcion != 0)
@@ -144,7 +149,6 @@ namespace BibliotecaConArboles
                 Console.WriteLine("\nNo hay libros registrados.");
                 return;
             }
-
             Console.Write("\nIngrese título del libro a prestar: ");
             string titulo = Console.ReadLine();
 
@@ -154,14 +158,12 @@ namespace BibliotecaConArboles
                 Console.WriteLine("\n❌ Libro no encontrado.");
                 return;
             }
-
             if (!libro.Disponible)
             {
                 Console.WriteLine("\n⚠️ Libro no disponible. Se agregó a la cola de solicitudes.");
                 colaSolicitudes.Enqueue(libro.Titulo);
                 return;
             }
-
             Console.Write("\nIngrese nombre del usuario que realiza el préstamo: ");
             string nombreUsuario = Console.ReadLine();
             Usuario usuario = arbolUsuarios.Buscar(nombreUsuario);
@@ -171,11 +173,14 @@ namespace BibliotecaConArboles
                 Console.WriteLine("\n❌ Usuario no registrado.");
                 return;
             }
-
             libro.Disponible = false;
             string registro = $"{usuario.Nombre} prestó '{libro.Titulo}'";
             historialPrestamos.Push(registro);
             Console.WriteLine("\n✅ Préstamo registrado correctamente.");
+
+            // Crear relación en el grafo
+            grafoBiblioteca.AgregarUsuario(usuario.Nombre);
+            grafoBiblioteca.AgregarRelacion(usuario.Nombre, libro.Titulo);
         }
 
         // Devolución de libros
@@ -197,8 +202,14 @@ namespace BibliotecaConArboles
                 return;
             }
 
+            Console.Write("\nIngrese nombre del usuario que devuelve el libro: ");
+            string nombreUsuario = Console.ReadLine();
+
             libro.Disponible = true;
             Console.WriteLine("\n✅ Libro devuelto correctamente.");
+
+            // Eliminar relación del grafo
+            grafoBiblioteca.EliminarRelacion(nombreUsuario, libro.Titulo);
 
             // Revisar si alguien lo solicitó
             if (colaSolicitudes.Count > 0)
@@ -246,6 +257,14 @@ namespace BibliotecaConArboles
             {
                 Console.WriteLine($"{i + 1}. {categorias[i]}");
             }
+        }
+
+        // Buscar libros por usuario (grafo)
+        static void BuscarLibrosPorUsuario()
+        {
+            Console.Write("\nIngrese nombre del usuario: ");
+            string usuario = Console.ReadLine();
+            grafoBiblioteca.MostrarLibrosPorUsuario(usuario);
         }
     }
 
@@ -391,6 +410,61 @@ namespace BibliotecaConArboles
                     actual = actual.Derecho;
             }
             return null;
+        }
+    }
+
+    // ----- GRAFO DE RELACIONES -----
+    class GrafoBiblioteca
+    {
+        private Dictionary<string, List<string>> relaciones = new Dictionary<string, List<string>>();
+
+        public void AgregarUsuario(string nombre)
+        {
+            if (!relaciones.ContainsKey(nombre))
+                relaciones[nombre] = new List<string>();
+        }
+
+        public void AgregarRelacion(string usuario, string libro)
+        {
+            if (!relaciones.ContainsKey(usuario))
+                relaciones[usuario] = new List<string>();
+
+            if (!relaciones[usuario].Contains(libro))
+                relaciones[usuario].Add(libro);
+        }
+
+        public void EliminarRelacion(string usuario, string libro)
+        {
+            if (relaciones.ContainsKey(usuario))
+                relaciones[usuario].Remove(libro);
+        }
+
+        public void MostrarRelaciones()
+        {
+            Console.WriteLine("\n=== Relaciones Usuarios ↔ Libros (Grafo) ===");
+            if (relaciones.Count == 0)
+            {
+                Console.WriteLine("No existen relaciones registradas.");
+                return;
+            }
+            foreach (var kvp in relaciones)
+            {
+                Console.WriteLine($"👤 {kvp.Key} → {string.Join(", ", kvp.Value)}");
+            }
+        }
+
+        public void MostrarLibrosPorUsuario(string usuario)
+        {
+            if (relaciones.ContainsKey(usuario))
+            {
+                Console.WriteLine($"\n📚 Libros prestados por {usuario}:");
+                foreach (var libro in relaciones[usuario])
+                    Console.WriteLine($"- {libro}");
+            }
+            else
+            {
+                Console.WriteLine($"\n❌ El usuario {usuario} no tiene préstamos registrados.");
+            }
         }
     }
 }
